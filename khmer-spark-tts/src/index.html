@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khmer Spark-TTS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --text: #1d1d1b; --muted: #6b6a66;
+    --border: #e2e0da; --accent: #1f5f8b; --accent-text: #ffffff; --error: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --card: #1f1f1d; --text: #ecebe7; --muted: #9c9a94;
+            --border: #34332f; --accent: #6aaad6; --accent-text: #0d1b26; --error: #f2b8b5; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 Inter, "Noto Sans Khmer", system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 140px; resize: vertical; padding: 12px; border-radius: 8px;
+             border: 1px solid var(--border); background: var(--bg); color: var(--text);
+             font: 18px/1.8 "Noto Sans Khmer", sans-serif; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 999px;
+          padding: 4px 12px; cursor: pointer; font: 14px "Noto Sans Khmer", sans-serif; }
+  .chip:hover { border-color: var(--accent); }
+  .count, .hint { color: var(--muted); font-size: 13px; }
+  input[type=file] { color: var(--muted); max-width: 100%; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-top: 16px; }
+  .sliders label { font-weight: 500; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  button.primary { width: 100%; padding: 14px; border: 0; border-radius: 10px; background: var(--accent);
+                   color: var(--accent-text); font: 600 16px Inter, sans-serif; cursor: pointer; }
+  button.primary:disabled { opacity: .6; cursor: wait; }
+  #status { min-height: 22px; margin: 12px 0 0; color: var(--muted); }
+  #status.error { color: var(--error); }
+  audio { width: 100%; margin-top: 12px; }
+  #result { display: none; }
+  #result a { color: var(--accent); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Khmer Spark-TTS</h1>
+  <p class="sub">Text-to-speech for Khmer, using a fine-tuned Spark-TTS 0.5B model.</p>
+
+  <div class="card">
+    <label for="text">Text</label>
+    <textarea id="text" maxlength="1000" placeholder="វាយអត្ថបទជាភាសាខ្មែរនៅទីនេះ…">សួស្តី! សូមស្វាគមន៍មកកាន់ប្រព័ន្ធបំប្លែងអត្ថបទទៅជាសំឡេង។</textarea>
+    <div class="row">
+      <div class="chips" id="samples"></div>
+      <span class="count" id="count"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="reference">Reference voice (optional)</label>
+    <input type="file" id="reference" accept="audio/*">
+    <p class="hint">Upload 3–10 seconds of clear speech to copy that voice. Leave this empty and the model picks a voice itself.</p>
+    <details>
+      <summary>Advanced settings</summary>
+      <div class="sliders">
+        <div><label>Temperature <span id="tv">0.7</span></label><input type="range" id="temperature" min="0.1" max="1.2" step="0.05" value="0.7"></div>
+        <div><label>Top-p <span id="pv">0.95</span></label><input type="range" id="top_p" min="0.5" max="1" step="0.01" value="0.95"></div>
+        <div><label>Top-k <span id="kv">50</span></label><input type="range" id="top_k" min="1" max="200" step="1" value="50"></div>
+      </div>
+    </details>
+  </div>
+
+  <button class="primary" id="go">Generate speech</button>
+  <p id="status"></p>
+
+  <div class="card" id="result">
+    <audio id="player" controls></audio>
+    <div class="row"><span class="hint" id="stats"></span><a id="download" download="khmer-tts.wav">Download WAV</a></div>
+  </div>
+
+  <footer>
+    Model: SingSing55/Khmer-Spark-TTS with the SparkAudio BiCodec codec. Licence CC BY-NC-SA 4.0, non-commercial use only.
+    Do not use the reference-voice mode to imitate a real person without their consent.
+  </footer>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const samples = [
+    "សួស្តី! សូមស្វាគមន៍មកកាន់ប្រព័ន្ធបំប្លែងអត្ថបទទៅជាសំឡេង។",
+    "ថ្ងៃនេះ អាកាសធាតុ ល្អណាស់។",
+    "ប្រទេសកម្ពុជា មានរាជធានី ភ្នំពេញ។",
+  ];
+  samples.forEach((s) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button"; b.textContent = s.length > 18 ? s.slice(0, 18) + "…" : s;
+    b.onclick = () => { $("text").value = s; updateCount(); };
+    $("samples").appendChild(b);
+  });
+  const updateCount = () => { $("count").textContent = `${$("text").value.length} / 1000`; };
+  $("text").addEventListener("input", updateCount); updateCount();
+  [["temperature", "tv"], ["top_p", "pv"], ["top_k", "kv"]].forEach(([i, o]) =>
+    $(i).addEventListener("input", () => { $(o).textContent = $(i).value; }));
+
+  let lastUrl = null;
+  $("go").onclick = async () => {
+    const text = $("text").value.trim();
+    if (!text) { setStatus("Please enter some text.", true); return; }
+    const form = new FormData();
+    form.append("text", text);
+    if ($("reference").files[0]) form.append("reference", $("reference").files[0]);
+    ["temperature", "top_p", "top_k"].forEach((k) => form.append(k, $(k).value));
+
+    $("go").disabled = true;
+    setStatus("Generating… this can take a while on CPU or Apple Silicon.");
+    try {
+      const res = await fetch("/tts", { method: "POST", body: form });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const detail = Array.isArray(err.detail) ? err.detail.map((d) => d.msg).join("; ") : err.detail;
+        throw new Error(detail || `Server returned ${res.status}`);
+      }
+      const blob = await res.blob();
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = URL.createObjectURL(blob);
+      $("player").src = lastUrl; $("download").href = lastUrl;
+      $("result").style.display = "block";
+      $("stats").textContent = `${res.headers.get("X-Audio-Seconds")} s of audio, generated in ${res.headers.get("X-Generation-Seconds")} s`;
+      setStatus("");
+      $("player").play().catch(() => {});
+    } catch (e) {
+      setStatus(e.message, true);
+    } finally {
+      $("go").disabled = false;
+    }
+  };
+  function setStatus(msg, isError = false) { $("status").textContent = msg; $("status").className = isError ? "error" : ""; }
+</script>
+</body>
+</html>
